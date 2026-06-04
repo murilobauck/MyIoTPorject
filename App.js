@@ -6,6 +6,7 @@ import LightControl from './src/components/LightControl';
 import Gauges from './src/components/Gauges';
 import DataService from './src/services/dataService';
 import HistoryView from './src/components/HistoryView';
+import AnalyticsChart from './src/components/AnalyticsChart';
 
 const mqtt = new MQTTService();
 
@@ -100,6 +101,8 @@ export default function App() {
       <LightControl isLightOn={isLightOn} onToggle={toggleLight} />
 
       <Gauges temp={temp} hum={hum} />
+
+      <AnalyticsChart history={history} />
 
       <HistoryView history={history} onClear={handleClearHistory} />
 
