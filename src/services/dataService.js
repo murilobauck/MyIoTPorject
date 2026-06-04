@@ -150,4 +150,162 @@ export default class DataService {
       return [];
     }
   }
+
+  /**
+   * Fetch history for a specific date range from Supabase (or local cache if offline)
+   */
+  static async getHistoryRange(startDate, endDate) {
+    try {
+      if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+        // Query Supabase with date filters, ordered oldest first for easier chronological processing
+        const url = `${SUPABASE_URL}/rest/v1/sensor_history?select=*&created_at=gte.${startDate.toISOString()}&created_at=lte.${endDate.toISOString()}&order=created_at.asc`;
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (response.ok) {
+          const cloudData = await response.json();
+          return cloudData.map(item => ({
+            id: item.id,
+            type: item.type,
+            value: parseFloat(item.value),
+            timestamp: item.created_at,
+          }));
+        }
+      }
+    } catch (err) {
+      console.log('Failed to fetch range from Supabase (offline?), falling back to local history:', err.message);
+    }
+
+    // Fallback: Read local cache and filter by date
+    try {
+      const localData = await AsyncStorage.getItem(CACHE_KEY);
+      const history = localData ? JSON.parse(localData) : [];
+      return history
+        .filter(item => {
+          const t = new Date(item.timestamp);
+          return t >= startDate && t <= endDate;
+        })
+        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)); // Oldest first
+    } catch (error) {
+      console.error('Failed to filter local history by range:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Process raw history data to compile daily averages for temp/humidity and total light-on durations.
+   */
+  static processAnalytics(historyRange, startDate, endDate) {
+    // 1. Generate chronological list of YYYY-MM-DD dates in the range
+    const dates = [];
+    let current = new Date(startDate);
+    const end = new Date(endDate);
+    
+    // Normalize hours to avoid timezone shifts
+    current.setHours(0, 0, 0, 0);
+    end.setHours(23, 59, 59, 999);
+    
+    while (current <= end) {
+      const year = current.getFullYear();
+      const month = String(current.getMonth() + 1).padStart(2, '0');
+      const day = String(current.getDate()).padStart(2, '0');
+      dates.push(`${year}-${month}-${day}`);
+      current.setDate(current.getDate() + 1);
+    }
+
+    // Initialize daily statistics container
+    const dailyStats = {};
+    dates.forEach(d => {
+      dailyStats[d] = {
+        tempSum: 0,
+        tempCount: 0,
+        humSum: 0,
+        humCount: 0,
+        lightDurationMs: 0,
+      };
+    });
+
+    // 2. Process Temperature and Humidity readings
+    historyRange.forEach(item => {
+      const dateObj = new Date(item.timestamp);
+      const year = dateObj.getFullYear();
+      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const day = String(dateObj.getDate()).padStart(2, '0');
+      const dateStr = `${year}-${month}-${day}`;
+
+      if (dailyStats[dateStr]) {
+        if (item.type === 'temp') {
+          dailyStats[dateStr].tempSum += item.value;
+          dailyStats[dateStr].tempCount += 1;
+        } else if (item.type === 'hum') {
+          dailyStats[dateStr].humSum += item.value;
+          dailyStats[dateStr].humCount += 1;
+        }
+      }
+    });
+
+    // 3. Process Light Sessions chronologically
+    const lightEvents = historyRange
+      .filter(item => item.type === 'light')
+      .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+    let lastOnTime = null;
+
+    lightEvents.forEach(item => {
+      const timestamp = new Date(item.timestamp);
+      if (item.value === 1) {
+        lastOnTime = timestamp;
+      } else if (item.value === 0) {
+        if (lastOnTime) {
+          const duration = timestamp - lastOnTime;
+          const year = lastOnTime.getFullYear();
+          const month = String(lastOnTime.getMonth() + 1).padStart(2, '0');
+          const day = String(lastOnTime.getDate()).padStart(2, '0');
+          const dateStr = `${year}-${month}-${day}`;
+
+          if (dailyStats[dateStr]) {
+            dailyStats[dateStr].lightDurationMs += duration;
+          }
+          lastOnTime = null;
+        }
+      }
+    });
+
+    // Handle ongoing light session if light is currently turned ON and range includes now
+    if (lastOnTime) {
+      const now = new Date();
+      if (now >= lastOnTime && endDate >= now) {
+        const duration = now - lastOnTime;
+        const year = lastOnTime.getFullYear();
+        const month = String(lastOnTime.getMonth() + 1).padStart(2, '0');
+        const day = String(lastOnTime.getDate()).padStart(2, '0');
+        const dateStr = `${year}-${month}-${day}`;
+
+        if (dailyStats[dateStr]) {
+          dailyStats[dateStr].lightDurationMs += duration;
+        }
+      }
+    }
+
+    // 4. Build final result array
+    return dates.map(d => {
+      const stats = dailyStats[d];
+      const parts = d.split('-');
+      const label = `${parts[2]}/${parts[1]}`; // 'DD/MM'
+
+      return {
+        date: d,
+        label,
+        temp: stats.tempCount > 0 ? stats.tempSum / stats.tempCount : null,
+        hum: stats.humCount > 0 ? stats.humSum / stats.humCount : null,
+        lightMs: stats.lightDurationMs,
+      };
+    });
+  }
 }
