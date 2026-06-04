@@ -51,11 +51,11 @@ graph TD
 
 ## ⚡ Destaques de Engenharia & Arquitetura
 
-- **Gráficos Circulares Leves & Customizados**: Desenvolvidos do zero usando apenas componentes `View` e `Animated` nativos com offset de 45° para rotação contínua. Evita o uso de bibliotecas externas pesadas (como pacotes de SVG ou gráficos de terceiros), mantendo o bundle do aplicativo extremamente leve e com alta performance de renderização.
-- **Gráfico Comparativo de Barras Agrupadas (Mobile-Responsive)**: Desenvolvido sob medida com elementos `<View>` e rolagem horizontal flexível via `<ScrollView>` nativos para acomodar visualizações amplas (7, 30, 60 e 90 dias) com alta taxa de quadros e zero conflito de bibliotecas no React 19. Suporta a exibição simultânea e isolada de Temperatura (vermelho), Umidade (azul) e Tempo de Luz Acesa (amarelo), computados de forma eficiente a partir das transições binárias de estado da lâmpada.
-- **Métrica de Tendência com Suavização de Ruído**: Em vez de fazer uma comparação volátil de dia inicial contra dia final (sujeita a anomalias temporárias de um único dia), o aplicativo divide o período exibido em duas metades simétricas. Ele calcula a média consolidada de cada metade e expõe a queda ou crescimento percentual exato acompanhado dos valores absolutos (com exceção da umidade que já trabalha nativamente com porcentagem).
-- **Estratégia Cache-First (Resiliência Offline)**: O app prioriza a leitura e escrita local via `AsyncStorage` para atualizar a UI de forma instantânea e sem latência. A sincronização com a nuvem (Supabase) ocorre em segundo plano (background) de forma assíncrona assim que possível, sem bloquear a navegação do usuário.
-- **Recuperação de Telemetria Omitida (Cold Start Sync)**: No momento em que o aplicativo é aberto, uma consulta assíncrona é disparada para buscar no banco de dados os registros gerados enquanto o app estava fechado. Esses dados são mesclados ao cache local, reidratando os medidores com a última leitura real dos sensores e evitando buracos no histórico.
+- **Gráficos Circulares Customizados**: Desenvolvidos do zero usando apenas `View` e `Animated` nativos. Evita dependências pesadas e garante alta performance.
+- **Gráfico de Barras Agrupadas**: Desenvolvido sob medida com rolagem horizontal para períodos de 7, 30, 60 e 90 dias. Exibe Temperatura (vermelho), Umidade (azul) e Tempo de Luz (amarelo).
+- **Tendência com Suavização**: Compara a média da primeira metade do período com a segunda. Evita que picos isolados de um único dia distorçam a real tendência.
+- **Estratégia Cache-First (Offline)**: Prioriza escrita/leitura local via `AsyncStorage` para latência zero. A sincronização com o Supabase roda em background de forma assíncrona.
+- **Rehidratação no Cold-Start**: Recupera do banco em segundo plano as leituras registradas enquanto o app estava fechado, mantendo o histórico sem lacunas.
 
 ---
 
