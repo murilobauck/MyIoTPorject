@@ -67,6 +67,135 @@ const getLightHeight = (ms) => {
   return (clamped / maxMs) * 100;
 };
 
+const formatDuration = (ms) => {
+  const totalMinutes = Math.round(ms / (60 * 1000));
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  
+  if (hours > 0 && mins > 0) {
+    return `${hours}h${mins}min`;
+  } else if (hours > 0) {
+    return `${hours}h`;
+  } else {
+    return `${mins}min`;
+  }
+};
+
+const formatValueDiff = (type, firstVal, lastVal) => {
+  if (firstVal === null || lastVal === null || firstVal === undefined || lastVal === undefined) {
+    return null;
+  }
+
+  if (type === 'light') {
+    const initialMs = firstVal;
+    const finalMs = lastVal;
+    
+    if (initialMs === 0 && finalMs === 0) {
+      return 'uso de luz estável (0min)';
+    }
+    
+    const diffMs = finalMs - initialMs;
+    const absDiffMs = Math.abs(diffMs);
+    const diffText = formatDuration(absDiffMs);
+    
+    if (initialMs === 0) {
+      return `aumento de 100.00% no uso de luz (${diffText})`;
+    }
+    
+    const pct = (diffMs / initialMs) * 100;
+    const pctText = Math.abs(pct).toFixed(2);
+    
+    if (diffMs > 0) {
+      return `aumento de ${pctText}% no uso de luz (${diffText})`;
+    } else if (diffMs < 0) {
+      return `queda de ${pctText}% no uso de luz (${diffText})`;
+    } else {
+      return `uso de luz estável (${diffText})`;
+    }
+  } else if (type === 'temp') {
+    const initial = firstVal;
+    const final = lastVal;
+    
+    if (initial === 0 && final === 0) {
+      return 'temperatura estável (0°C)';
+    }
+    
+    const diff = final - initial;
+    const absDiff = Math.abs(diff).toFixed(1);
+    
+    if (initial === 0) {
+      return `aumento de 100.00% na temperatura (${absDiff}°C)`;
+    }
+    
+    const pct = (diff / initial) * 100;
+    const pctText = Math.abs(pct).toFixed(2);
+    
+    if (diff > 0) {
+      return `aumento de ${pctText}% na temperatura (${absDiff}°C)`;
+    } else if (diff < 0) {
+      return `queda de ${pctText}% na temperatura (${absDiff}°C)`;
+    } else {
+      return `temperatura estável (0°C)`;
+    }
+  } else if (type === 'hum') {
+    const initial = firstVal;
+    const final = lastVal;
+    
+    if (initial === 0 && final === 0) {
+      return 'umidade estável';
+    }
+    
+    const diff = final - initial;
+    
+    if (initial === 0) {
+      return `aumento de 100.00%`;
+    }
+    
+    const pct = (diff / initial) * 100;
+    const pctText = Math.abs(pct).toFixed(2);
+    
+    if (diff > 0) {
+      return `aumento de ${pctText}%`;
+    } else if (diff < 0) {
+      return `queda de ${pctText}%`;
+    } else {
+      return `umidade estável`;
+    }
+  }
+  return null;
+};
+
+const getMetricComparisonText = (type, data) => {
+  if (!data || data.length < 2) return 'Dados insuficientes para comparação';
+
+  const validData = data.filter(d => {
+    if (type === 'temp') return d.temp !== null;
+    if (type === 'hum') return d.hum !== null;
+    return d.lightMs !== null && d.lightMs !== undefined;
+  });
+
+  if (validData.length < 2) {
+    return 'Dados insuficientes no período para comparação';
+  }
+
+  const firstItem = validData[0];
+  const lastItem = validData[validData.length - 1];
+
+  let firstVal, lastVal;
+  if (type === 'temp') {
+    firstVal = firstItem.temp;
+    lastVal = lastItem.temp;
+  } else if (type === 'hum') {
+    firstVal = firstItem.hum;
+    lastVal = lastItem.hum;
+  } else {
+    firstVal = firstItem.lightMs;
+    lastVal = lastItem.lightMs;
+  }
+
+  return formatValueDiff(type, firstVal, lastVal);
+};
+
 export default function AnalyticsChart({ history }) {
   const [selectedFilter, setSelectedFilter] = useState('7');
   const [activeMetrics, setActiveMetrics] = useState({ temp: true, hum: true, light: true });
@@ -332,9 +461,38 @@ export default function AnalyticsChart({ history }) {
         )}
       </View>
 
-      {/* Stats Summary Section Placeholder */}
+      {/* Stats Summary Section */}
       <View style={styles.summaryArea}>
-        <Text style={styles.placeholderText}>Estatísticas de crescimento/queda</Text>
+        {chartData.length < 2 ? (
+          <Text style={styles.placeholderText}>Dados insuficientes para calcular variação</Text>
+        ) : (
+          <View style={styles.summaryList}>
+            {activeMetrics.temp && (
+              <View style={styles.summaryItem}>
+                <Icon name={METRIC_CONFIG.temp.icon} size={16} color={METRIC_CONFIG.temp.color} style={styles.summaryIcon} />
+                <Text style={styles.summaryText}>
+                  {getMetricComparisonText('temp', chartData)}
+                </Text>
+              </View>
+            )}
+            {activeMetrics.hum && (
+              <View style={styles.summaryItem}>
+                <Icon name={METRIC_CONFIG.hum.icon} size={16} color={METRIC_CONFIG.hum.color} style={styles.summaryIcon} />
+                <Text style={styles.summaryText}>
+                  {getMetricComparisonText('hum', chartData)}
+                </Text>
+              </View>
+            )}
+            {activeMetrics.light && (
+              <View style={styles.summaryItem}>
+                <Icon name={METRIC_CONFIG.light.icon} size={16} color={METRIC_CONFIG.light.color} style={styles.summaryIcon} />
+                <Text style={styles.summaryText}>
+                  {getMetricComparisonText('light', chartData)}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -547,8 +705,30 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   summaryArea: {
-    paddingVertical: 10,
+    paddingTop: 15,
     borderTopWidth: 1,
     borderTopColor: '#222',
+  },
+  summaryList: {
+    marginTop: 5,
+  },
+  summaryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#171717',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222',
+    marginBottom: 6,
+  },
+  summaryIcon: {
+    marginRight: 8,
+  },
+  summaryText: {
+    color: '#CCC',
+    fontSize: 12,
+    fontWeight: '500',
   },
 });
