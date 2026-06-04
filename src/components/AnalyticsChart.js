@@ -178,19 +178,33 @@ const getMetricComparisonText = (type, data) => {
     return 'Dados insuficientes no período para comparação';
   }
 
-  const firstItem = validData[0];
-  const lastItem = validData[validData.length - 1];
+  const N = validData.length;
+  const halfIndex = Math.floor(N / 2);
+
+  const firstHalf = validData.slice(0, halfIndex);
+  const secondHalf = validData.slice(halfIndex);
+
+  if (firstHalf.length === 0 || secondHalf.length === 0) {
+    return 'Dados insuficientes para divisão de período';
+  }
 
   let firstVal, lastVal;
+
   if (type === 'temp') {
-    firstVal = firstItem.temp;
-    lastVal = lastItem.temp;
+    const firstSum = firstHalf.reduce((sum, item) => sum + item.temp, 0);
+    const secondSum = secondHalf.reduce((sum, item) => sum + item.temp, 0);
+    firstVal = firstSum / firstHalf.length;
+    lastVal = secondSum / secondHalf.length;
   } else if (type === 'hum') {
-    firstVal = firstItem.hum;
-    lastVal = lastItem.hum;
+    const firstSum = firstHalf.reduce((sum, item) => sum + item.hum, 0);
+    const secondSum = secondHalf.reduce((sum, item) => sum + item.hum, 0);
+    firstVal = firstSum / firstHalf.length;
+    lastVal = secondSum / secondHalf.length;
   } else {
-    firstVal = firstItem.lightMs;
-    lastVal = lastItem.lightMs;
+    const firstSum = firstHalf.reduce((sum, item) => sum + item.lightMs, 0);
+    const secondSum = secondHalf.reduce((sum, item) => sum + item.lightMs, 0);
+    firstVal = firstSum / firstHalf.length;
+    lastVal = secondSum / secondHalf.length;
   }
 
   return formatValueDiff(type, firstVal, lastVal);
