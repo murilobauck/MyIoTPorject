@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import DataService from '../services/dataService';
 
@@ -46,6 +46,25 @@ const getRangeFromDays = (days) => {
   start.setHours(0, 0, 0, 0);
   end.setHours(23, 59, 59, 999);
   return { start, end };
+};
+
+const getTempHeight = (val) => {
+  if (val === null || val === undefined) return 0;
+  const clamped = Math.max(0, Math.min(50, val));
+  return (clamped / 50) * 100;
+};
+
+const getHumHeight = (val) => {
+  if (val === null || val === undefined) return 0;
+  const clamped = Math.max(0, Math.min(100, val));
+  return (clamped / 100) * 100;
+};
+
+const getLightHeight = (ms) => {
+  if (!ms) return 0;
+  const maxMs = 24 * 60 * 60 * 1000; // 24 hours
+  const clamped = Math.max(0, Math.min(maxMs, ms));
+  return (clamped / maxMs) * 100;
 };
 
 export default function AnalyticsChart({ history }) {
@@ -226,15 +245,89 @@ export default function AnalyticsChart({ history }) {
         })}
       </View>
 
-      {/* Chart Section Placeholder */}
+      {/* Chart Section */}
       <View style={styles.chartArea}>
         {loading ? (
           <ActivityIndicator size="large" color="#FFF" />
-        ) : (
+        ) : chartData.length === 0 ? (
           <View style={styles.placeholderChart}>
+            <Icon name="chart-bar" size={30} color="#444" style={{ marginBottom: 5 }} />
             <Text style={styles.placeholderText}>
-              Gráfico será inserido aqui ({chartData.length} dias de dados carregados)
+              Nenhum dado encontrado para o período.
             </Text>
+          </View>
+        ) : (
+          <View style={styles.chartWrapper}>
+            {/* Grid background lines */}
+            <View style={styles.gridLinesContainer}>
+              <View style={[styles.gridLine, { bottom: '25%' }]} />
+              <View style={[styles.gridLine, { bottom: '50%' }]} />
+              <View style={[styles.gridLine, { bottom: '75%' }]} />
+              <View style={[styles.gridLine, { bottom: '100%', borderStyle: 'solid' }]} />
+            </View>
+
+            {/* Scrollable Columns */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={true}
+              contentContainerStyle={styles.scrollChartContent}
+            >
+              {chartData.map((item, index) => {
+                const tempHeight = getTempHeight(item.temp);
+                const humHeight = getHumHeight(item.hum);
+                const lightHeight = getLightHeight(item.lightMs);
+
+                // Show only active bars
+                const showTemp = activeMetrics.temp && item.temp !== null;
+                const showHum = activeMetrics.hum && item.hum !== null;
+                const showLight = activeMetrics.light && item.lightMs > 0;
+
+                return (
+                  <View key={item.date || index} style={styles.chartColumn}>
+                    <View style={styles.barsContainer}>
+                      {showTemp && (
+                        <View 
+                          style={[
+                            styles.bar, 
+                            { 
+                              height: `${tempHeight}%`, 
+                              backgroundColor: METRIC_CONFIG.temp.color 
+                            }
+                          ]} 
+                        />
+                      )}
+                      {showHum && (
+                        <View 
+                          style={[
+                            styles.bar, 
+                            { 
+                              height: `${humHeight}%`, 
+                              backgroundColor: METRIC_CONFIG.hum.color 
+                            }
+                          ]} 
+                        />
+                      )}
+                      {showLight && (
+                        <View 
+                          style={[
+                            styles.bar, 
+                            { 
+                              height: `${lightHeight}%`, 
+                              backgroundColor: METRIC_CONFIG.light.color 
+                            }
+                          ]} 
+                        />
+                      )}
+                      
+                      {!showTemp && !showHum && !showLight && (
+                        <View style={styles.emptyDot} />
+                      )}
+                    </View>
+                    <Text style={styles.columnLabel}>{item.label}</Text>
+                  </View>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
       </View>
@@ -369,17 +462,84 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   chartArea: {
-    height: 180,
+    height: 200,
     justifyContent: 'center',
-    alignItems: 'center',
+    alignItems: 'stretch',
     backgroundColor: '#171717',
     borderRadius: 16,
     marginBottom: 15,
     borderWidth: 1,
     borderColor: '#222',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  chartWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
+  gridLinesContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 15,
+    bottom: 45,
+  },
+  gridLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    borderBottomWidth: 1,
+    borderColor: '#222',
+    borderStyle: 'dashed',
+  },
+  scrollChartContent: {
+    paddingHorizontal: 15,
+    paddingTop: 15,
+    paddingBottom: 5,
+    alignItems: 'stretch',
+  },
+  chartColumn: {
+    width: 50,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    height: '100%',
+    marginHorizontal: 4,
+  },
+  barsContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    width: '100%',
+    height: 130,
+    paddingBottom: 4,
+  },
+  bar: {
+    width: 6,
+    marginHorizontal: 1.5,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+    minHeight: 2,
+  },
+  emptyDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#333',
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
+  columnLabel: {
+    color: '#666',
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 6,
+    height: 15,
   },
   placeholderChart: {
-    padding: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
   },
   placeholderText: {
     color: '#555',
